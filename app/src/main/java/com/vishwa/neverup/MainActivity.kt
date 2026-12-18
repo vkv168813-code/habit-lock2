@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -21,7 +20,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import java.util.Calendar
 
 class MainActivity : Activity() {
@@ -32,7 +30,6 @@ class MainActivity : Activity() {
     private val line = Color.parseColor("#333A42")
 
     private lateinit var info: TextView
-    private lateinit var sub: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +49,8 @@ class MainActivity : Activity() {
         title.gravity = Gravity.CENTER
         root.addView(title)
 
-        sub = TextView(this)
+        val sub = TextView(this)
+        sub.text = "Walk 1 km to stop the alarm"
         sub.textSize = 15f
         sub.setTextColor(Color.parseColor("#B0B7BF"))
         sub.gravity = Gravity.CENTER
@@ -67,12 +65,26 @@ class MainActivity : Activity() {
         info.background = rounded(card, red)
         root.addView(info)
 
-        root.addView(makeButton("Set alarm time", red, red) { pickTime() }, params(40))
-        root.addView(makeButton("Choose walking distance", card, line) { chooseDistance() }, params(20))
-        root.addView(makeButton("Save this place", card, line) { savePlace() }, params(20))
-        root.addView(makeButton("Clear saved places", card, line) { clearPlaces() }, params(20))
-        root.addView(makeButton("Cancel alarm", card, line) { cancelAlarm() }, params(20))
-        root.addView(makeButton("Allow permissions", card, line) { askPermissions() }, params(20))
+        val set = Button(this)
+        set.text = "Set alarm time"
+        set.setTextColor(Color.WHITE)
+        set.background = rounded(red, red)
+        set.setOnClickListener { pickTime() }
+        root.addView(set, params(40))
+
+        val off = Button(this)
+        off.text = "Cancel alarm"
+        off.setTextColor(Color.WHITE)
+        off.background = rounded(card, line)
+        off.setOnClickListener { cancelAlarm() }
+        root.addView(off, params(20))
+
+        val perm = Button(this)
+        perm.text = "Allow permissions"
+        perm.setTextColor(Color.WHITE)
+        perm.background = rounded(card, line)
+        perm.setOnClickListener { askPermissions() }
+        root.addView(perm, params(20))
 
         setContentView(scroll)
     }
@@ -80,15 +92,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
-    }
-
-    private fun makeButton(text: String, fill: Int, stroke: Int, onClick: () -> Unit): Button {
-        val b = Button(this)
-        b.text = text
-        b.setTextColor(Color.WHITE)
-        b.background = rounded(fill, stroke)
-        b.setOnClickListener { onClick() }
-        return b
     }
 
     private fun params(top: Int): LinearLayout.LayoutParams {
@@ -110,19 +113,11 @@ class MainActivity : Activity() {
 
     private fun prefs() = getSharedPreferences("alarm", Context.MODE_PRIVATE)
 
-    private fun placeCount(): Int {
-        val raw = prefs().getString("places", "") ?: ""
-        return raw.split("\n").count { it.isNotBlank() }
-    }
-
     private fun refresh() {
         val h = prefs().getInt("hour", -1)
         val m = prefs().getInt("minute", 0)
-        val km = prefs().getFloat("km", 1f)
-        sub.text = "Walk " + km.toInt() + " km to stop the alarm"
-        val alarmLine = if (h < 0) "No alarm set"
+        info.text = if (h < 0) "No alarm set"
         else "Alarm at " + String.format("%02d:%02d", h, m)
-        info.text = alarmLine + "\nDistance: " + km.toInt() + " km\nSaved places: " + placeCount()
     }
 
     private fun pickTime() {
@@ -132,46 +127,6 @@ class MainActivity : Activity() {
             schedule(this, h, m)
             refresh()
         }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
-    }
-
-    private fun chooseDistance() {
-        val items = arrayOf("1 km", "2 km", "3 km")
-        AlertDialog.Builder(this)
-            .setTitle("Walking distance")
-            .setItems(items) { _, which ->
-                prefs().edit().putFloat("km", (which + 1).toFloat()).apply()
-                refresh()
-            }
-            .show()
-    }
-
-    private fun savePlace() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "First tap Allow permissions", Toast.LENGTH_LONG).show()
-            return
-        }
-        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        if (loc == null) {
-            Toast.makeText(
-                this,
-                "No location yet. Open Google Maps, wait for the blue dot, then try again",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-        val old = prefs().getString("places", "") ?: ""
-        val newLine = "Place " + (placeCount() + 1) + "|" + loc.latitude + "|" + loc.longitude
-        val all = if (old.isBlank()) newLine else old + "\n" + newLine
-        prefs().edit().putString("places", all).apply()
-        Toast.makeText(this, "Place saved", Toast.LENGTH_SHORT).show()
-        refresh()
-    }
-
-    private fun clearPlaces() {
-        prefs().edit().putString("places", "").apply()
-        refresh()
     }
 
     private fun cancelAlarm() {
